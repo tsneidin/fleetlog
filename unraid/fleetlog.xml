@@ -12,9 +12,9 @@
   <Privileged>false</Privileged>
   <Overview>Self-hosted vehicle, aircraft, and boat maintenance, fuel, insurance, and receipt tracker with mobile camera capture and Drivvo CSV import.</Overview>
   <Category>Tools: Productivity:</Category>
-  <WebUI>http://[IP]:[PORT:8080]</WebUI>
+  <WebUI>http://[IP]:[PORT:8072]</WebUI>
   <Icon>https://raw.githubusercontent.com/tsneidin/fleetlog/main/app/static/icon-192.png</Icon>
-  <Config Name="Web UI Port" Target="8080" Default="8080" Mode="tcp" Description="HTTP port" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Web UI Port" Target="8080" Default="8072" Mode="tcp" Description="HTTP port" Type="Port" Display="always" Required="true" Mask="false">8072</Config>
   <Config Name="Data Directory" Target="/data" Default="/mnt/user/appdata/fleetlog" Mode="rw" Description="SQLite database and uploaded receipts" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/fleetlog</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="User ID (Unraid nobody=99)" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Group ID (Unraid users=100)" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
