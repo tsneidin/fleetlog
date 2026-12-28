@@ -51,16 +51,39 @@ async function quickSnapUpload(input) {
   }
 }
 
-async function matchNearestPlace(selectId) {
+async function matchNearestPlace(selectId, newNameId = "fuel-new-place", assetKind = "auto", hintId = "nearest-hint") {
   if (!navigator.geolocation) return;
+  const hint = document.getElementById(hintId);
+  if (hint) hint.textContent = "Locating…";
   navigator.geolocation.getCurrentPosition(async (pos) => {
     try {
-      const res = await fetch(`/api/nearest-place?lat=${pos.coords.latitude}&lon=${pos.coords.longitude}&limit=1`);
+      const qs = new URLSearchParams({
+        lat: String(pos.coords.latitude),
+        lon: String(pos.coords.longitude),
+        kind: assetKind || "auto",
+        limit: "1",
+      });
+      const res = await fetch(`/api/nearest-place?${qs}`);
       const list = await res.json();
-      if (list && list[0] && list[0].distance_mi < 1.5) {
-        const el = document.getElementById(selectId);
-        if (el) el.value = String(list[0].id);
+      const hit = list && list[0];
+      const maxDist = assetKind === "plane" ? 10.0 : 2.0;
+      if (hit && hit.distance_mi <= maxDist) {
+        const sel = document.getElementById(selectId);
+        const inp = document.getElementById(newNameId);
+        if (hit.id) {
+          if (sel) sel.value = String(hit.id);
+          if (inp && !inp.dataset.ocrFilled) inp.value = "";
+        } else if (inp && !inp.value) {
+          inp.value = hit.name;
+        }
+        if (hint) hint.textContent = `📍 ${hit.name} (${hit.distance_mi} mi${hit.source === "osm" ? ", nearby" : ""})`;
+      } else if (hint) {
+        hint.textContent = "";
       }
-    } catch (_) {}
-  }, () => {}, { timeout: 4000 });
+    } catch (_) {
+      if (hint) hint.textContent = "";
+    }
+  }, () => {
+    if (hint) hint.textContent = "";
+  }, { enableHighAccuracy: true, timeout: 6000 });
 }

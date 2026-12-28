@@ -24,7 +24,7 @@
   <div class="card">
     <div style="margin-bottom:0.9rem;">
       <label>Asset</label>
-      <select x-model="assetId">
+      <select x-model="assetId" @change="autoLocate()">
         {% for a in refs.assets %}
         <option value="{{ a.id }}" data-kind="{{ a.kind }}">{{ a.year or '' }} {{ a.make or '' }} {{ a.name }} ({{ a.kind|upper }} · {{ a.meter_unit }})</option>
         {% endfor %}
@@ -37,7 +37,7 @@
       <input type="hidden" name="inbox_id" value="{{ inbox_item.id if inbox_item else '' }}">
       <div class="form-grid">
         <div><label>Date / Time</label><input type="datetime-local" name="logged_at" value="{{ (prefill.date + 'T12:00') if prefill.date else today }}"></div>
-        <div><label>Meter Reading (Odo / Hobbs / Hrs)</label><input type="number" step="0.1" name="meter_reading" value="{{ prefill.meter_reading or '' }}" placeholder="e.g. 121240"></div>
+        <div><label>Meter Reading</label><input type="number" step="0.1" name="meter_reading" value="{{ prefill.meter_reading or '' }}" placeholder="e.g. 121240"></div>
         <div><label>Gallons / Qty</label><input type="number" step="0.001" name="quantity" x-model="qty" @input="calcFuel('qty')"></div>
         <div><label>Price / Unit ($)</label><input type="number" step="0.001" name="unit_price" x-model="price" @input="calcFuel('price')"></div>
         <div><label>Total Cost ($)</label><input type="number" step="0.01" name="total_cost" x-model="total" @input="calcFuel('total')"></div>
@@ -48,7 +48,7 @@
             {% for p in refs.places %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
           </select>
         </div>
-        <div><label>New Station Name (optional)</label><input type="text" name="new_place_name" value="{{ prefill.vendor or '' }}" placeholder="e.g. Kwik Trip / KMSN FBO"></div>
+        <div><label>New Station / Airport Name (optional)</label><input id="fuel-new-place" type="text" name="new_place_name" value="{{ prefill.vendor or '' }}" {% if prefill.vendor %}data-ocr-filled="1"{% endif %} placeholder="e.g. Kwik Trip / KMSN FBO"></div>
         <div>
           <label>Fuel Type</label>
           <select name="fuel_type_id">
@@ -61,7 +61,8 @@
         <label class="chip" :class="missedPrev && 'active'"><input type="checkbox" name="missed_previous" value="1" x-model="missedPrev" style="display:none">Missed Prev</label>
         <button type="button" class="chip" :class="reason==='Work' && 'active'" @click="reason = reason==='Work'?'':'Work'">Work</button>
         <button type="button" class="chip" :class="reason==='Trip' && 'active'" @click="reason = reason==='Trip'?'':'Trip'">Trip</button>
-        <button type="button" class="chip" @click="matchNearestPlace('fuel-place')">📍 Nearest</button>
+        <button type="button" class="chip" @click="autoLocate()">📍 Nearest</button>
+        <span id="nearest-hint" class="muted" style="font-size:0.8rem;align-self:center;"></span>
         <input type="hidden" name="reason" :value="reason">
       </div>
       <div class="form-grid">
@@ -152,6 +153,14 @@ function quickLog() {
     },
     addPreset(name) { this.maintTitle = name; this.items = [{ description: name, cost: 0 }]; },
     sumItems() { this.maintTotal = this.items.reduce((s, i) => s + (parseFloat(i.cost) || 0), 0).toFixed(2); },
+    autoLocate() {
+      const sel = document.querySelector(`select[x-model="assetId"] option[value="${this.assetId}"]`);
+      const kind = sel?.dataset?.kind || "auto";
+      matchNearestPlace("fuel-place", "fuel-new-place", kind, "nearest-hint");
+    },
+    init() {
+      this.$nextTick(() => this.autoLocate());
+    },
     async submitForm(url, ev) {
       if (this.reason) localStorage.setItem("fleetlog_last_reason", this.reason);
       const fd = new FormData(ev.target);
@@ -162,6 +171,5 @@ function quickLog() {
     }
   };
 }
-if (!{{ 'true' if prefill else 'false' }}) matchNearestPlace("fuel-place");
 </script>
 {% endblock %}

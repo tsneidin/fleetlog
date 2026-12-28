@@ -400,7 +400,9 @@ def create_fuel(
     with get_db() as conn:
         pid = int(place_id) if place_id.strip().isdigit() else None
         if not pid and new_place_name.strip():
-            cur = conn.execute("INSERT INTO places(kind, name) VALUES('station', ?)", (new_place_name.strip(),))
+            arow = conn.execute("SELECT kind FROM assets WHERE id = ?", (asset_id,)).fetchone()
+            pkind = {"plane": "fbo", "boat": "marina"}.get(arow["kind"] if arow else "auto", "station")
+            cur = conn.execute("INSERT INTO places(kind, name) VALUES(?, ?)", (pkind, new_place_name.strip()))
             pid = int(cur.lastrowid)
         cur = conn.execute(
             """INSERT INTO fuel_logs(
@@ -612,15 +614,81 @@ def complete_reminder(reminder_id: int):
 
 # ---------- API: Places & Nearest Match ----------
 
+def _lookup_nearby_osm(lat: float, lon: float, asset_kind: str) -> list[dict[str, Any]]:
+    import httpx
+
+    if asset_kind == "plane":
+        query = f'[out:json][timeout:4];(node["aeroway"="aerodrome"](around:16000,{lat},{lon});way["aeroway"="aerodrome"](around:16000,{lat},{lon}););out center 5;'
+    else:
+        query = f'[out:json][timeout:4];(node["amenity"="fuel"](around:3000,{lat},{lon});way["amenity"="fuel"](around:3000,{lat},{lon}););out center 5;'
+    try:
+        resp = httpx.post(
+            "https://overpass-api.de/api/interpreter",
+            data={"data": query},
+            headers={"User-Agent": "FleetLog/1.0"},
+            timeout=4.0,
+        )
+        resp.raise_for_status()
+        elements = resp.json().get("elements", [])
+    except Exception:
+        return []
+
+    found = []
+    for el in elements:
+        tags = el.get("tags") or {}
+        elat = el.get("lat") if el.get("lat") is not None else (el.get("center") or {}).get("lat")
+        elon = el.get("lon") if el.get("lon") is not None else (el.get("center") or {}).get("lon")
+        if elat is None or elon is None:
+            continue
+        code = (tags.get("icao") or tags.get("faa") or tags.get("ref") or "").strip() if asset_kind == "plane" else ""
+        base_name = (tags.get("name") or tags.get("brand") or "").strip()
+        if not base_name and not code:
+            continue
+        name = f"{base_name} ({code})" if (base_name and code and code not in base_name) else (base_name or code)
+        dist = haversine_miles(lat, lon, float(elat), float(elon))
+        found.append({
+            "id": None,
+            "name": name,
+            "code": code or None,
+            "kind": "fbo" if asset_kind == "plane" else "station",
+            "distance_mi": round(dist, 2),
+            "source": "osm",
+        })
+    found.sort(key=lambda x: x["distance_mi"])
+    return found
+
+
 @app.get("/api/nearest-place", dependencies=[Depends(_require_auth)])
-def nearest_place(lat: float = Query(...), lon: float = Query(...), limit: int = 3):
+def nearest_place(
+    lat: float = Query(...),
+    lon: float = Query(...),
+    kind: str = Query("auto"),
+    limit: int = 3,
+):
+    preferred = {"plane": "fbo", "boat": "marina"}.get(kind, "station")
     with get_db() as conn:
         rows = conn.execute("SELECT * FROM places WHERE lat IS NOT NULL AND lon IS NOT NULL").fetchall()
     scored = []
     for r in rows:
         dist = haversine_miles(lat, lon, float(r["lat"]), float(r["lon"]))
-        scored.append({"id": r["id"], "name": r["name"], "kind": r["kind"], "distance_mi": round(dist, 2)})
-    scored.sort(key=lambda x: x["distance_mi"])
+        scored.append({
+            "id": r["id"],
+            "name": r["name"],
+            "code": r["code"],
+            "kind": r["kind"],
+            "distance_mi": round(dist, 2),
+            "source": "saved",
+            "_rank": 0 if r["kind"] == preferred else 1,
+        })
+    scored.sort(key=lambda x: (x["distance_mi"] > (5.0 if kind == "plane" else 0.75), x["_rank"], x["distance_mi"]))
+    for s in scored:
+        s.pop("_rank", None)
+
+    close_thresh = 2.0 if kind == "plane" else 0.5
+    if not scored or scored[0]["distance_mi"] > close_thresh:
+        osm = _lookup_nearby_osm(lat, lon, kind)
+        combined = sorted(scored[:limit] + osm, key=lambda x: x["distance_mi"])
+        return combined[:limit]
     return scored[:limit]
 
 
