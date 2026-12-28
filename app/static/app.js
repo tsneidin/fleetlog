@@ -61,15 +61,27 @@ async function matchNearestPlace(selectId, newNameId = "fuel-new-place", assetKi
         lat: String(pos.coords.latitude),
         lon: String(pos.coords.longitude),
         kind: assetKind || "auto",
-        limit: "1",
+        limit: "25",
       });
       const res = await fetch(`/api/nearest-place?${qs}`);
       const list = await res.json();
+      const sel = document.getElementById(selectId);
+      const inp = document.getElementById(newNameId);
+      if (sel && Array.isArray(list) && list.length) {
+        const prevVal = sel.value;
+        sel.innerHTML = '<option value="">— Select or type new —</option>';
+        for (const item of list) {
+          const opt = document.createElement("option");
+          opt.value = item.id ? String(item.id) : "";
+          opt.dataset.name = item.name;
+          opt.textContent = `${item.name} (${item.distance_mi} mi${item.source === "osm" ? " · new" : ""})`;
+          sel.appendChild(opt);
+        }
+        if (prevVal && list.some((x) => String(x.id) === prevVal)) sel.value = prevVal;
+      }
       const hit = list && list[0];
       const maxDist = assetKind === "plane" ? 10.0 : 2.0;
       if (hit && hit.distance_mi <= maxDist) {
-        const sel = document.getElementById(selectId);
-        const inp = document.getElementById(newNameId);
         if (hit.id) {
           if (sel) sel.value = String(hit.id);
           if (inp && !inp.dataset.ocrFilled) inp.value = "";
@@ -78,7 +90,7 @@ async function matchNearestPlace(selectId, newNameId = "fuel-new-place", assetKi
         }
         if (hint) hint.textContent = `📍 ${hit.name} (${hit.distance_mi} mi${hit.source === "osm" ? ", nearby" : ""})`;
       } else if (hint) {
-        hint.textContent = "";
+        hint.textContent = list.length ? `Sorted nearest first (${list[0].distance_mi} mi)` : "";
       }
     } catch (_) {
       if (hint) hint.textContent = "";

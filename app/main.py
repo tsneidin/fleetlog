@@ -663,11 +663,15 @@ def nearest_place(
     lat: float = Query(...),
     lon: float = Query(...),
     kind: str = Query("auto"),
-    limit: int = 3,
+    limit: int = 25,
 ):
-    preferred = {"plane": "fbo", "boat": "marina"}.get(kind, "station")
+    allowed_kinds = ("fbo",) if kind == "plane" else ("marina", "station") if kind == "boat" else ("station",)
+    placeholders = ",".join("?" for _ in allowed_kinds)
     with get_db() as conn:
-        rows = conn.execute("SELECT * FROM places WHERE lat IS NOT NULL AND lon IS NOT NULL").fetchall()
+        rows = conn.execute(
+            f"SELECT * FROM places WHERE lat IS NOT NULL AND lon IS NOT NULL AND kind IN ({placeholders})",
+            allowed_kinds,
+        ).fetchall()
     scored = []
     for r in rows:
         dist = haversine_miles(lat, lon, float(r["lat"]), float(r["lon"]))
@@ -678,17 +682,18 @@ def nearest_place(
             "kind": r["kind"],
             "distance_mi": round(dist, 2),
             "source": "saved",
-            "_rank": 0 if r["kind"] == preferred else 1,
         })
-    scored.sort(key=lambda x: (x["distance_mi"] > (5.0 if kind == "plane" else 0.75), x["_rank"], x["distance_mi"]))
-    for s in scored:
-        s.pop("_rank", None)
+    scored.sort(key=lambda x: x["distance_mi"])
 
     close_thresh = 2.0 if kind == "plane" else 0.5
     if not scored or scored[0]["distance_mi"] > close_thresh:
         osm = _lookup_nearby_osm(lat, lon, kind)
-        combined = sorted(scored[:limit] + osm, key=lambda x: x["distance_mi"])
-        return combined[:limit]
+        seen = {s["name"].lower() for s in scored}
+        for o in osm:
+            if o["name"].lower() not in seen:
+                scored.append(o)
+                seen.add(o["name"].lower())
+        scored.sort(key=lambda x: x["distance_mi"])
     return scored[:limit]
 
 

@@ -43,9 +43,9 @@
         <div><label>Total Cost ($)</label><input type="number" step="0.01" name="total_cost" x-model="total" @input="calcFuel('total')"></div>
         <div>
           <label>Station / FBO / Marina</label>
-          <select id="fuel-place" name="place_id">
+          <select id="fuel-place" name="place_id" onchange="const o=this.selectedOptions[0]; if(o && !o.value && o.dataset.name) document.getElementById('fuel-new-place').value=o.dataset.name;">
             <option value="">— Select or type new —</option>
-            {% for p in refs.places %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+            {% for p in refs.places if p.kind in ('station', 'fbo', 'marina') %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
           </select>
         </div>
         <div><label>New Station / Airport Name (optional)</label><input id="fuel-new-place" type="text" name="new_place_name" value="{{ prefill.vendor or '' }}" {% if prefill.vendor %}data-ocr-filled="1"{% endif %} placeholder="e.g. Kwik Trip / KMSN FBO"></div>
