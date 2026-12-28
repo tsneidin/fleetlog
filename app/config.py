@@ -2,6 +2,8 @@ import os
 import secrets
 from pathlib import Path
 
+APP_VERSION = "1.1.0"
+
 DATA_DIR = Path(os.getenv("DATA_DIR", "/data"))
 DB_PATH = Path(os.getenv("DB_PATH", str(DATA_DIR / "fleetlog.db")))
 UPLOADS_DIR = DATA_DIR / "uploads"

@@ -52,8 +52,11 @@ async function quickSnapUpload(input) {
 }
 
 async function matchNearestPlace(selectId, newNameId = "fuel-new-place", assetKind = "auto", hintId = "nearest-hint") {
-  if (!navigator.geolocation) return;
   const hint = document.getElementById(hintId);
+  if (!navigator.geolocation) {
+    if (hint) hint.textContent = "Location unavailable — list is A–Z";
+    return;
+  }
   if (hint) hint.textContent = "Locating…";
   navigator.geolocation.getCurrentPosition(async (pos) => {
     try {
@@ -93,9 +96,9 @@ async function matchNearestPlace(selectId, newNameId = "fuel-new-place", assetKi
         hint.textContent = list.length ? `Sorted nearest first (${list[0].distance_mi} mi)` : "";
       }
     } catch (_) {
-      if (hint) hint.textContent = "";
+      if (hint) hint.textContent = "Lookup failed — list is A–Z";
     }
-  }, () => {
-    if (hint) hint.textContent = "";
+  }, (err) => {
+    if (hint) hint.textContent = err && err.code === 1 ? "Location blocked — allow in browser for nearest" : "Location timeout — list is A–Z";
   }, { enableHighAccuracy: true, timeout: 6000 });
 }

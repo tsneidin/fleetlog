@@ -29,6 +29,7 @@ from app.config import (
     ALLOWED_UPLOAD_EXTS,
     API_TOKEN,
     APP_PASSWORD,
+    APP_VERSION,
     DB_PATH,
     INBOX_DIR,
     MAX_UPLOAD_BYTES,
@@ -41,8 +42,9 @@ from app.importer import import_drivvo_text
 from app.ocr import analyze_receipt
 
 APP_DIR = Path(__file__).parent
-app = FastAPI(title="FleetLog", version="1.0.0")
+app = FastAPI(title="FleetLog", version=APP_VERSION)
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+templates.env.globals["app_version"] = APP_VERSION
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
 
 serializer = URLSafeSerializer(SECRET_KEY, salt="fleetlog-session")
@@ -119,7 +121,7 @@ def _now_str() -> str:
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"status": "ok"}
+    return {"status": "ok", "version": APP_VERSION}
 
 
 @app.get("/login", response_class=HTMLResponse)
