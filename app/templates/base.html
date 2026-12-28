@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <title>{% block title %}FleetLog{% endblock %}</title>
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.3/dist/cdn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">🚀 FleetLog</a>
+    <nav class="nav-links">
+      <a href="/">Dashboard</a>
+      <a href="/log">+ Quick Log</a>
+      <a href="/inbox">Receipts</a>
+      <a href="/insurance">Insurance &amp; Due</a>
+      <a href="/reports">Reports</a>
+      <a href="/settings">Settings</a>
+    </nav>
+    <div class="row">
+      <a class="btn btn-primary btn-sm" href="/log">+ Log</a>
+    </div>
+  </header>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <input type="file" id="global-camera-input" accept="image/*" capture="environment" style="display:none" onchange="quickSnapUpload(this)">
+  <button id="fab-camera" class="fab-camera no-print" title="Snap receipt photo" onclick="document.getElementById('global-camera-input').click()">📷</button>
+
+  <nav class="bottom-nav">
+    <a href="/"><span>🏠</span><span>Fleet</span></a>
+    <a href="/log"><span>➕</span><span>Log</span></a>
+    <a href="/inbox"><span>🧾</span><span>Inbox</span></a>
+    <a href="/insurance"><span>🛡</span><span>Due</span></a>
+    <a href="/settings"><span>⚙️</span><span>Setup</span></a>
+  </nav>
+
+  <script src="/static/app.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

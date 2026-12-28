@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FleetLog — Sign In</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1rem;">
+    <form class="card" method="post" action="/login" style="width:100%;max-width:360px;">
+      <h2 style="font-size:1.3rem;">🚀 FleetLog</h2>
+      {% if error %}<div class="alert alert-err">{{ error }}</div>{% endif %}
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autofocus required>
+      <button class="btn btn-primary" style="width:100%;margin-top:1rem;" type="submit">Sign In</button>
+    </form>
+  </div>
+</body>
+</html>

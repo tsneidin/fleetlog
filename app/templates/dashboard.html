@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}FleetLog — Dashboard{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:1rem;">
+  <h1 style="margin:0;font-size:1.45rem;">Fleet Command</h1>
+  <div class="chips">
+    {% if overview.inbox_pending > 0 %}
+    <a class="badge soon" href="/inbox">🧾 {{ overview.inbox_pending }} receipt{{ 's' if overview.inbox_pending != 1 }} pending</a>
+    {% endif %}
+    <a class="btn btn-sm" href="/settings">Import Drivvo CSV</a>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="kpi-label">YTD Total</div>
+    <div class="kpi-val">${{ "{:,.2f}".format(overview.ytd_total) }}</div>
+    <div class="kpi-sub">All time: ${{ "{:,.2f}".format(overview.all_total) }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">YTD Fuel</div>
+    <div class="kpi-val">${{ "{:,.2f}".format(overview.ytd_fuel) }}</div>
+    <div class="kpi-sub">All time: ${{ "{:,.2f}".format(overview.all_fuel) }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">YTD Maintenance</div>
+    <div class="kpi-val">${{ "{:,.2f}".format(overview.ytd_maint) }}</div>
+    <div class="kpi-sub">All time: ${{ "{:,.2f}".format(overview.all_maint) }}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">YTD Other / Ins.</div>
+    <div class="kpi-val">${{ "{:,.2f}".format(overview.ytd_exp) }}</div>
+    <div class="kpi-sub">All time: ${{ "{:,.2f}".format(overview.all_exp) }}</div>
+  </div>
+</div>
+
+{% if overview.attention %}
+<div class="card" style="margin-bottom:1rem;">
+  <h2>Needs Attention</h2>
+  <div class="grid" style="gap:0.5rem;">
+    {% for item in overview.attention %}
+    <div class="row">
+      <div>
+        <span class="badge {{ item.urgency }}">{{ item.urgency }}</span>
+        <strong style="margin-left:0.35rem;">{{ item.asset_name }}</strong> — {{ item.title }}
+      </div>
+      <span class="muted" style="font-size:0.84rem;">{{ item.detail }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+{% if not overview.cards %}
+<div class="card empty">
+  <h3>No vehicles, planes, or boats yet</h3>
+  <p>Import your Drivvo CSV or add your first asset in <a href="/settings">Settings</a>.</p>
+  <a class="btn btn-primary" href="/settings">Get Started</a>
+</div>
+{% else %}
+<div class="grid grid-3" style="margin-bottom:1rem;">
+  {% for c in overview.cards %}
+  {% set a = c.asset %}
+  <a href="/assets/{{ a.id }}" class="card" style="color:inherit;text-decoration:none;display:block;">
+    <div class="row" style="margin-bottom:0.5rem;">
+      <span class="badge {{ a.kind }}">{{ '🚗 Auto' if a.kind=='auto' else ('✈️ Plane' if a.kind=='plane' else '⛵ Boat') }}</span>
+      {% if a.identifier %}<span class="muted" style="font-size:0.8rem;">{{ a.identifier }}</span>{% endif %}
+    </div>
+    <h3 style="font-size:1.15rem;margin-bottom:0.15rem;">{{ a.year or '' }} {{ a.make or '' }} {{ a.name }}</h3>
+    <div class="muted" style="font-size:0.85rem;margin-bottom:0.75rem;">
+      {% if c.latest_meter is not none %}{{ "{:,.1f}".format(c.latest_meter) }} {{ a.meter_unit }}{% else %}No meter yet{% endif %}
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;gap:0.5rem;">
+      <div>
+        <div class="kpi-label">Efficiency</div>
+        <div style="font-weight:700;">{% if c.avg_efficiency %}{{ c.avg_efficiency }} {{ c.eff_unit }}{% else %}—{% endif %}</div>
+      </div>
+      <div>
+        <div class="kpi-label">Total Spend</div>
+        <div style="font-weight:700;">${{ "{:,.0f}".format(c.grand_total) }}</div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:0.75rem;font-size:0.78rem;" >
+      <span class="muted">{{ c.fills_count }} fills · {{ c.maint_count }} services</span>
+      {% if c.cost_per_unit %}<span class="muted">${{ "{:.3f}".format(c.cost_per_unit) }}/{{ a.meter_unit }}</span>{% endif %}
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if overview.all_total > 0 %}
+<div class="card">
+  <h2>All-Time Fleet Spend Split</h2>
+  <div class="chart-box" style="max-width:420px;margin:0 auto;">
+    <canvas id="fleetDonut"></canvas>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if overview.all_total > 0 %}
+<script>
+new Chart(document.getElementById("fleetDonut"), {
+  type: "doughnut",
+  data: {
+    labels: ["Fuel", "Maintenance", "Insurance & Other"],
+    datasets: [{
+      data: [{{ overview.all_fuel }}, {{ overview.all_maint }}, {{ overview.all_exp }}],
+      backgroundColor: ["#38bdf8", "#a78bfa", "#22c55e"],
+      borderWidth: 0
+    }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } } }
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}FleetLog — Settings &amp; Data{% endblock %}
+{% block content %}
+<h1 style="margin:0 0 1rem;font-size:1.45rem;">Settings &amp; Data</h1>
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <h2>Add Asset (Auto, Plane, or Boat)</h2>
+    <form onsubmit="addAsset(event)">
+      <div class="form-grid">
+        <div>
+          <label>Type</label>
+          <select name="kind" id="asset-kind" onchange="suggestUnit(this.value)">
+            <option value="auto">Auto</option>
+            <option value="plane">Plane</option>
+            <option value="boat">Boat</option>
+          </select>
+        </div>
+        <div><label>Name</label><input type="text" name="name" required placeholder="e.g. Pilot / Skyhawk / Cobalt"></div>
+        <div><label>Year</label><input type="number" name="year" placeholder="2017"></div>
+        <div><label>Make</label><input type="text" name="make" placeholder="Honda / Cessna / Cobalt"></div>
+        <div><label>Model</label><input type="text" name="model" placeholder="Pilot / 172S / R5"></div>
+        <div><label>Plate / Tail # / Reg</label><input type="text" name="identifier" placeholder="986TWN / N12345"></div>
+        <div>
+          <label>Primary Meter</label>
+          <select name="meter_unit" id="asset-meter">
+            <option value="mi">Miles (mi)</option>
+            <option value="km">Kilometers (km)</option>
+            <option value="hobbs">Hobbs Hours</option>
+            <option value="tach">Tach Hours</option>
+            <option value="engine_hrs">Engine Hours</option>
+          </select>
+        </div>
+        <div><label>Tank Capacity (gal)</label><input type="number" step="0.1" name="tank_capacity"></div>
+      </div>
+      <button class="btn btn-primary" style="margin-top:0.85rem;width:100%;" type="submit">Add Asset</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Import Drivvo CSV</h2>
+    <p class="muted" style="font-size:0.86rem;">Idempotent — safe to re-run without duplicating rows. Missing fuel volumes are computed from total ÷ price.</p>
+    <form id="import-form">
+      <input type="file" name="file" accept=".csv,text/csv" required>
+      <div class="row" style="margin-top:0.85rem;">
+        <button class="btn" type="button" onclick="runImport(true)">Preview (Dry Run)</button>
+        <button class="btn btn-primary" type="button" onclick="runImport(false)">Import Now</button>
+      </div>
+    </form>
+    <div id="import-result" style="margin-top:0.85rem;"></div>
+
+    <hr style="border:0;border-top:1px solid var(--border);margin:1.25rem 0;">
+    <h3>Backups &amp; Export</h3>
+    <div class="chips">
+      <a class="btn btn-sm" href="/api/export/csv">Download Fuel CSV</a>
+      <a class="btn btn-sm" href="/api/backup">Download SQLite DB</a>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Your Fleet ({{ refs.assets|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Type</th><th>Name</th><th>ID / Plate / Tail</th><th>Meter</th><th></th></tr></thead>
+      <tbody>
+        {% for a in refs.assets %}
+        <tr>
+          <td><span class="badge {{ a.kind }}">{{ a.kind|upper }}</span></td>
+          <td><a href="/assets/{{ a.id }}">{{ a.year or '' }} {{ a.make or '' }} {{ a.name }}</a></td>
+          <td>{{ a.identifier or '—' }}</td>
+          <td>{{ a.meter_unit }}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="if(confirm('Delete asset and all logs?'))fetch('/api/assets/{{ a.id }}',{method:'DELETE'}).then(()=>location.reload())">Delete</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function suggestUnit(kind) {
+  const m = document.getElementById("asset-meter");
+  m.value = kind === "plane" ? "hobbs" : (kind === "boat" ? "engine_hrs" : "mi");
+}
+async function addAsset(ev) {
+  ev.preventDefault();
+  const res = await fetch("/api/assets", { method: "POST", body: new FormData(ev.target) });
+  if (res.ok) location.reload();
+  else alert("Failed to add asset");
+}
+async function runImport(dryRun) {
+  const form = document.getElementById("import-form");
+  const fd = new FormData(form);
+  fd.append("dry_run", dryRun ? "1" : "0");
+  const box = document.getElementById("import-result");
+  box.innerHTML = '<div class="muted">Processing...</div>';
+  const res = await fetch("/api/import/drivvo", { method: "POST", body: fd });
+  const d = await res.json();
+  if (!res.ok) { box.innerHTML = `<div class="alert alert-err">${d.detail || 'Error'}</div>`; return; }
+  box.innerHTML = `<div class="alert alert-ok"><strong>${d.dry_run ? 'Dry Run Preview' : 'Imported'}:</strong> ${d.vehicles} vehicle(s), ${d.refuels} refuels (${d.refuels_skipped} skipped), ${d.services} services (${d.service_items} items), ${d.stations} stations, ${d.shops} shops.</div>`;
+}
+</script>
+{% endblock %}

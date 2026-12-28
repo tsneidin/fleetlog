@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% set a = data.asset %}
+{% set eff = data.eff %}
+{% block title %}FleetLog — {{ a.name }}{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+{% block content %}
+<div class="row" style="margin-bottom:1rem;">
+  <div>
+    <span class="badge {{ a.kind }}">{{ a.kind|upper }}</span>
+    {% if a.identifier %}<span class="muted" style="margin-left:0.4rem;font-size:0.85rem;">{{ a.identifier }}</span>{% endif %}
+    <h1 style="margin:0.2rem 0 0;font-size:1.45rem;">{{ a.year or '' }} {{ a.make or '' }} {{ a.name }}</h1>
+  </div>
+  <div class="chips">
+    <a class="btn btn-primary btn-sm" href="/log?asset_id={{ a.id }}&tab=fuel">+ Fuel</a>
+    <a class="btn btn-sm" href="/log?asset_id={{ a.id }}&tab=maintenance">+ Service</a>
+    <a class="btn btn-sm" href="/log?asset_id={{ a.id }}&tab=expense">+ Expense</a>
+    <a class="btn btn-sm" href="/assets/{{ a.id }}/dossier">Dossier</a>
+  </div>
+</div>
+
+<div class="grid grid-4" style="margin-bottom:1rem;">
+  <div class="card">
+    <div class="kpi-label">Latest Meter</div>
+    <div class="kpi-val">{% if data.latest_meter is not none %}{{ "{:,.1f}".format(data.latest_meter) }}{% else %}—{% endif %}</div>
+    <div class="kpi-sub">{{ a.meter_unit }} · {{ "{:,.0f}".format(eff.meter_per_year) }}/yr pace</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Avg Efficiency</div>
+    <div class="kpi-val">{% if eff.avg_efficiency %}{{ eff.avg_efficiency }} {{ eff.unit }}{% else %}—{% endif %}</div>
+    <div class="kpi-sub">{{ "{:,.1f}".format(eff.total_quantity) }} {{ a.fuel_unit }} total</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Total Spend</div>
+    <div class="kpi-val">${{ "{:,.0f}".format(data.grand_total) }}</div>
+    <div class="kpi-sub">{% if data.cost_per_unit %}${{ "{:.3f}".format(data.cost_per_unit) }}/{{ a.meter_unit }}{% else %}{{ eff.years_tracked }} yrs tracked{% endif %}</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Avg Fuel Price</div>
+    <div class="kpi-val">${{ "{:.2f}".format(eff.avg_price) }}</div>
+    <div class="kpi-sub">${{ "{:.2f}".format(eff.min_price) }} – ${{ "{:.2f}".format(eff.max_price) }}/{{ a.fuel_unit }}</div>
+  </div>
+</div>
+
+{% if data.wet_hourly is not none %}
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card"><div class="kpi-label">Estimated Dry Hourly</div><div class="kpi-val">${{ "{:,.2f}".format(data.dry_hourly) }}/hr</div><div class="kpi-sub">Insurance + storage + maintenance</div></div>
+  <div class="card"><div class="kpi-label">Estimated Wet Hourly</div><div class="kpi-val">${{ "{:,.2f}".format(data.wet_hourly) }}/hr</div><div class="kpi-sub">Dry + fuel burn</div></div>
+</div>
+{% endif %}
+
+{% if eff.anomalies %}
+<div class="alert alert-warn">
+  <strong>Efficiency nudges:</strong>
+  {% for n in eff.anomalies %}{{ n.date }} ({{ n.message }}){% if not loop.last %} · {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card"><h2>{{ eff.unit }} Over Time &amp; Rolling Avg</h2><div class="chart-box"><canvas id="effChart"></canvas></div></div>
+  <div class="card"><h2>Fuel Price History ($/{{ a.fuel_unit }})</h2><div class="chart-box"><canvas id="priceChart"></canvas></div></div>
+  <div class="card"><h2>Yearly Cost Breakdown</h2><div class="chart-box"><canvas id="tcoChart"></canvas></div></div>
+  <div class="card"><h2>Usage Pace ({{ a.meter_unit }}/yr)</h2><div class="chart-box"><canvas id="usageChart"></canvas></div></div>
+</div>
+
+{% if data.map_places %}
+<div class="card" style="margin-bottom:1rem;">
+  <h2>Station / FBO / Marina Map ({{ data.map_places|length }} pinned)</h2>
+  <div id="station-map"></div>
+</div>
+{% endif %}
+
+<div class="grid grid-2" style="margin-bottom:1rem;">
+  <div class="card">
+    <h2>Top Stations / Locations</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Place</th><th class="num">Fills</th><th class="num">Avg $/{{ a.fuel_unit }}</th><th class="num">Total</th></tr></thead>
+        <tbody>
+          {% for s in data.leaderboard[:10] %}
+          <tr><td>{{ s.name }}</td><td class="num">{{ s.fills }}</td><td class="num">${{ "{:.3f}".format(s.avg_price) }}</td><td class="num">${{ "{:,.2f}".format(s.total_cost) }}</td></tr>
+          {% else %}<tr><td colspan="4" class="muted">No locations yet</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Reminders &amp; Forecasts</h2>
+    {% for r in data.reminders %}
+    <div class="row" style="padding:0.45rem 0;border-bottom:1px solid var(--border);">
+      <div>
+        <span class="badge {{ r.urgency }}">{{ r.urgency }}</span> <strong>{{ r.title }}</strong>
+        <div class="muted" style="font-size:0.78rem;">{% if r.due_date %}Due {{ r.due_date }}{% endif %} {% if r.due_meter %}@ {{ "{:,.0f}".format(r.due_meter) }} {{ a.meter_unit }}{% endif %} {% if r.forecast %}({{ r.forecast }}){% endif %}</div>
+      </div>
+      <button class="btn btn-sm" onclick="fetch('/api/reminders/{{ r.id }}/complete',{method:'POST'}).then(()=>location.reload())">Done</button>
+    </div>
+    {% else %}<p class="muted">No active reminders. Add one on <a href="/insurance">Insurance &amp; Due</a>.</p>{% endfor %}
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:1rem;">
+  <h2>Maintenance History ({{ data.maint_rows|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th class="num">Meter</th><th>Title / Items</th><th>Place</th><th class="num">Cost</th><th></th></tr></thead>
+      <tbody>
+        {% for m in data.maint_rows %}
+        <tr>
+          <td>{{ m.logged_at[:10] }}</td>
+          <td class="num">{% if m.meter_reading is not none %}{{ "{:,.0f}".format(m.meter_reading) }}{% endif %}</td>
+          <td><strong>{{ m.title }}</strong>{% if m.notes %}<div class="muted" style="font-size:0.76rem;white-space:normal;">{{ m.notes }}</div>{% endif %}</td>
+          <td>{{ m.place_name or '' }}</td>
+          <td class="num">${{ "{:,.2f}".format(m.total_cost) }}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="if(confirm('Delete?'))fetch('/api/maintenance/{{ m.id }}',{method:'DELETE'}).then(()=>location.reload())">×</button></td>
+        </tr>
+        {% else %}<tr><td colspan="6" class="muted">No maintenance records yet</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Recent Fuel Logs ({{ data.fuel_rows|length }})</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Date</th><th class="num">Meter</th><th class="num">Qty</th><th class="num">$/{{ a.fuel_unit }}</th><th class="num">Total</th><th>Station</th><th>Tag</th><th></th></tr></thead>
+      <tbody>
+        {% for f in data.fuel_rows[:40] %}
+        <tr>
+          <td>{{ f.logged_at[:10] }}</td>
+          <td class="num">{% if f.meter_reading is not none %}{{ "{:,.1f}".format(f.meter_reading) }}{% endif %}</td>
+          <td class="num">{{ "{:.2f}".format(f.quantity) }}</td>
+          <td class="num">${{ "{:.3f}".format(f.unit_price) }}</td>
+          <td class="num">${{ "{:,.2f}".format(f.total_cost) }}</td>
+          <td>{{ f.place_name or '' }}</td>
+          <td>{% if f.reason %}<span class="badge">{{ f.reason }}</span>{% endif %}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="if(confirm('Delete?'))fetch('/api/fuel/{{ f.id }}',{method:'DELETE'}).then(()=>location.reload())">×</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const effPts = {{ eff.points | tojson }};
+const yearly = {{ data.yearly | tojson }};
+const usageYears = {{ data.usage_years | tojson }};
+const mapPlaces = {{ data.map_places | tojson }};
+const gridOpts = { color: "rgba(148,163,184,0.12)" };
+const tickOpts = { color: "#94a3b8" };
+
+const effValid = effPts.filter(p => p.efficiency !== null);
+new Chart(document.getElementById("effChart"), {
+  type: "line",
+  data: {
+    labels: effValid.map(p => p.date),
+    datasets: [
+      { label: "{{ eff.unit }}", data: effValid.map(p => p.efficiency), borderColor: "rgba(56,189,248,0.5)", pointRadius: 2, tension: 0.2 },
+      { label: "6-fill Avg", data: effValid.map(p => p.rolling), borderColor: "#22c55e", pointRadius: 0, borderWidth: 2.2, tension: 0.3 }
+    ]
+  },
+  options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { ...tickOpts, maxTicksLimit: 8 }, grid: gridOpts }, y: { ticks: tickOpts, grid: gridOpts } }, plugins: { legend: { labels: { color: "#cbd5e1" } } } }
+});
+
+new Chart(document.getElementById("priceChart"), {
+  type: "line",
+  data: {
+    labels: effPts.map(p => p.date),
+    datasets: [{ label: "$/{{ a.fuel_unit }}", data: effPts.map(p => p.unit_price), borderColor: "#f59e0b", pointRadius: 1.5, tension: 0.15 }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { ...tickOpts, maxTicksLimit: 8 }, grid: gridOpts }, y: { ticks: tickOpts, grid: gridOpts } }, plugins: { legend: { labels: { color: "#cbd5e1" } } } }
+});
+
+new Chart(document.getElementById("tcoChart"), {
+  type: "bar",
+  data: {
+    labels: yearly.map(y => y.year),
+    datasets: [
+      { label: "Fuel", data: yearly.map(y => y.fuel), backgroundColor: "#38bdf8" },
+      { label: "Maint", data: yearly.map(y => y.maintenance), backgroundColor: "#a78bfa" },
+      { label: "Ins/Storage/Other", data: yearly.map(y => y.insurance + y.storage + y.registration_tax + y.other), backgroundColor: "#22c55e" }
+    ]
+  },
+  options: { responsive: true, maintainAspectRatio: false, scales: { x: { stacked: true, ticks: tickOpts, grid: gridOpts }, y: { stacked: true, ticks: tickOpts, grid: gridOpts } }, plugins: { legend: { labels: { color: "#cbd5e1" } } } }
+});
+
+new Chart(document.getElementById("usageChart"), {
+  type: "bar",
+  data: {
+    labels: usageYears.map(y => y.year),
+    datasets: [{ label: "{{ a.meter_unit }}", data: usageYears.map(y => y.delta), backgroundColor: "#818cf8" }]
+  },
+  options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: tickOpts, grid: gridOpts }, y: { ticks: tickOpts, grid: gridOpts } }, plugins: { legend: { labels: { color: "#cbd5e1" } } } }
+});
+
+if (mapPlaces.length && window.L) {
+  const map = L.map("station-map");
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OSM" }).addTo(map);
+  const bounds = [];
+  for (const p of mapPlaces) {
+    bounds.push([p.lat, p.lon]);
+    L.circleMarker([p.lat, p.lon], {
+      radius: Math.min(20, 5 + Math.sqrt(p.fills) * 2),
+      color: "#38bdf8",
+      fillColor: "#38bdf8",
+      fillOpacity: 0.45
+    }).bindPopup(`<b>${p.name}</b><br>${p.fills} fills · Avg $${p.avg_price.toFixed(3)}`).addTo(map);
+  }
+  if (bounds.length) map.fitBounds(bounds, { padding: [24, 24] });
+}
+</script>
+{% endblock %}

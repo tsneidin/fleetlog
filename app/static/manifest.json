@@ -1,0 +1,9 @@
+{
+  "name": "FleetLog",
+  "short_name": "FleetLog",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "description": "Self-hosted fuel, maintenance, insurance, and receipt tracker for autos, planes, and boats."
+}
